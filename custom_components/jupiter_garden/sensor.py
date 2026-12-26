@@ -108,6 +108,29 @@ SENSORS: tuple[GardenSensorDescription, ...] = (
             "oversaturated_zone_ids": list(s.foundation.oversaturated_zone_ids),
         },
     ),
+    GardenSensorDescription(
+        key="batch_flow_efficiency_pct",
+        name="Active Flow vs Learned Target",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:gauge",
+        value_fn=lambda s: s.diagnostics.flow_efficiency_pct,
+        attrs_fn=lambda s: {
+            "trunk_flow_lpm": s.trunk_flow_lpm,
+            "trunk_pressure_kpa": s.trunk_pressure_kpa,
+            "expected_flow_lpm": s.batch.expected_flow_lpm,
+            "zone_flow_profiles": {
+                zid: {
+                    "design_flow_lpm": info["design_flow_lpm"],
+                    "learned_flow_lpm": info["learned_flow_lpm"],
+                    "effective_flow_lpm": info["effective_flow_lpm"],
+                    "learned_pressure_kpa": info["learned_pressure_kpa"],
+                    "learned_samples": info["learned_samples"],
+                }
+                for zid, info in s.zone_summaries.items()
+            },
+        },
+    ),
 )
 
 

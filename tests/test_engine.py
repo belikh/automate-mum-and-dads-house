@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from custom_components.jupiter_garden.engine import (
     estimate_moisture_field_idw,
+    evaluate_emitter_diagnostics,
     evaluate_foundation_stability,
     evaluate_hydraulic_safety,
+    observe_zone_flow_signature,
     plan_hydraulic_batch,
 )
-from custom_components.jupiter_garden.models import ZoneLiveState, ZoneSpec
+from custom_components.jupiter_garden.models import ZoneLearnedFlow, ZoneLiveState, ZoneSpec
 
 
 def test_knapsack_packs_within_32_lpm_and_queues_overflow(
@@ -264,3 +266,132 @@ def test_foundation_as2870_differential_spread_and_idw_field(
     assert field.driest_estimated_vwc < field.mean_top_75mm_vwc < field.wettest_estimated_vwc
     assert len(field.grid_top_vwc) == 5
     assert len(field.grid_top_vwc[0]) == 5
+
+
+def test_single_sensor_flow_learning_solo_step_and_knapsack_repacking(
+    sample_zone_specs: list[ZoneSpec],
+) -> None:
+    specs = {s.zone_id: s for s in sample_zone_specs}
+    design_map = {s.zone_id: s.design_flow_lpm for s in sample_zone_specs}
+    learned: dict[str, ZoneLearnedFlow] = {}
+
+    # 1. Solo settled run of bed_1 (design 8.0 L/min) actually draws 7.2 L/min @ 320 kPa
+    updated = observe_zone_flow_signature(
+        active_zone_ids=frozenset({"bed_1"}),
+        design_flows_by_id=design_map,
+        learned_by_id=learned,
+        trunk_flow_lpm=7.2,
+        trunk_pressure_kpa=320.0,
+        settled=True,
+    )
+    assert updated == "bed_1"
+    assert learned["bed_1"].learned_flow_lpm == 7.2
+    assert learned["bed_1"].learned_pressure_kpa == 320.0
+
+    # 2. lawn_1 (design 14.0 L/min) opens alongside bed_1; pressure shifts 320 -> 245 kPa,
+    #    trunk reads 19.1 L/min. Q ~ sqrt(P) scales bed_1 to 7.2 * sqrt(245/320) = 6.30 L/min,
+    #    attributing 19.1 - 6.30 = 12.80 L/min to lawn_1.
+    updated_step = observe_zone_flow_signature(
+        active_zone_ids=frozenset({"bed_1", "lawn_1"}),
+        design_flows_by_id=design_map,
+        learned_by_id=learned,
+        trunk_flow_lpm=19.1,
+        trunk_pressure_kpa=245.0,
+        settled=True,
+        prev_settled_zone_ids=frozenset({"bed_1"}),
+        prev_settled_flow_lpm=7.2,
+        prev_settled_pressure_kpa=320.0,
+    )
+    assert updated_step == "lawn_1"
+    assert learned["lawn_1"].learned_flow_lpm == 12.8
+
+    # 3. With learned flows (7.2 + 12.8 + 11.5 = 31.5 L/min <= 32.0 L/min),
+    #    all three zones pack concurrently instead of queuing lawn_2 (8 + 14 + 13 = 35 L/min).
+    zones = [
+        ZoneLiveState(
+            spec=specs["bed_1"],
+            mesh_connected=True,
+            top_75mm_vwc=18.0,
+            learned_flow_lpm=7.2,
+            learned_samples=1,
+        ),
+        ZoneLiveState(
+            spec=specs["lawn_1"],
+            mesh_connected=True,
+            top_75mm_vwc=18.0,
+            learned_flow_lpm=12.8,
+            learned_samples=1,
+        ),
+        ZoneLiveState(
+            spec=specs["lawn_2"],
+            mesh_connected=True,
+            top_75mm_vwc=18.0,
+            learned_flow_lpm=11.5,
+            learned_samples=1,
+        ),
+    ]
+    plan = plan_hydraulic_batch(zones, schedule_enabled=True, max_flow_lpm=32.0)
+    assert plan.active_zone_ids == ("bed_1", "lawn_1", "lawn_2")
+    assert plan.queued_zone_ids == ()
+    assert plan.expected_flow_lpm == 31.5
+
+
+def test_emitter_diagnostics_clog_vs_filter_vs_blowout_vs_weeping(
+    sample_zone_specs: list[ZoneSpec],
+) -> None:
+    specs = {s.zone_id: s for s in sample_zone_specs}
+    active_bed = ZoneLiveState(
+        spec=specs["bed_1"],
+        valve_is_on=True,
+        active_seconds=60.0,
+        learned_flow_lpm=8.0,
+        learned_pressure_kpa=300.0,
+        learned_samples=3,
+    )
+
+    # Downstream clogged emitters: flow drops to 4.8 L/min (60%) while pressure stays high (315 kPa)
+    clog_rep = evaluate_emitter_diagnostics(
+        [active_bed],
+        master_valve_is_on=True,
+        trunk_flow_lpm=4.8,
+        trunk_pressure_kpa=315.0,
+        settled=True,
+    )
+    assert clog_rep.clogged_emitter_warning is True
+    assert clog_rep.upstream_filter_restriction is False
+    assert clog_rep.suspect_clogged_zone_ids == ("bed_1",)
+    assert clog_rep.flow_efficiency_pct == 60.0
+
+    # Upstream dirty pump filter: flow drops to 4.8 L/min AND trunk pressure sags to 250 kPa
+    filt_rep = evaluate_emitter_diagnostics(
+        [active_bed],
+        master_valve_is_on=True,
+        trunk_flow_lpm=4.8,
+        trunk_pressure_kpa=250.0,
+        settled=True,
+    )
+    assert filt_rep.upstream_filter_restriction is True
+    assert filt_rep.clogged_emitter_warning is False
+
+    # Popped dripper / missing spray head: flow rises to 10.6 L/min (+2.6 L/min, 132.5%)
+    blow_rep = evaluate_emitter_diagnostics(
+        [active_bed],
+        master_valve_is_on=True,
+        trunk_flow_lpm=10.6,
+        trunk_pressure_kpa=282.0,
+        settled=True,
+    )
+    assert blow_rep.nozzle_blowout_warning is True
+    assert blow_rep.suspect_blowout_zone_ids == ("bed_1",)
+
+    # Closed-manifold static pressure decay (42 kPa drop with 0.0 L/min turbine reading)
+    idle_bed = ZoneLiveState(spec=specs["bed_1"], valve_is_on=False)
+    weep_rep = evaluate_emitter_diagnostics(
+        [idle_bed],
+        master_valve_is_on=False,
+        trunk_flow_lpm=0.0,
+        trunk_pressure_kpa=248.0,
+        settled=False,
+        static_closed_pressure_drop_kpa=42.0,
+    )
+    assert weep_rep.weeping_valve_warning is True

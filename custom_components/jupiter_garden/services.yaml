@@ -18,7 +18,18 @@ locate_pit:
         text:
     all_faulted:
       name: Locate all faulted pits
-      description: When true, flashes the upward locator strobe on every pit reporting a leak or fault.
+      description: When true, flashes the upward locator strobe on every pit reporting a leak, clogged emitter, or popped nozzle.
       default: false
       selector:
         boolean:
+
+reset_learned_flows:
+  name: Reset auto-learned zone flow profiles
+  description: Clear persisted single-sensor learned L/min and kPa baselines for one zone or all zones after replacing nozzles or drippers.
+  fields:
+    zone_id:
+      name: Zone or pit ID (optional)
+      description: Leave blank to reset all zones, or specify one zone_id (for example bed_1).
+      example: "bed_1"
+      selector:
+        text:

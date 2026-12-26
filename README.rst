@@ -191,7 +191,9 @@ Stage 3 ships as the HACS custom integration ``custom_components/jupiter_garden/
    * - Module
      - Behaviour
    * - |drop-l| |drop-d| ``plan_hydraulic_batch``
-     - Packs concurrent thirsty zones inside ``<= 32.0 L/min`` and ``<= 5`` valves, shutting each zone off when ``75 mm`` hits target ``% VWC`` or ``190 mm`` rises ``+3.0%`` and back-filling freed flow with queued zones.
+     - Packs concurrent thirsty zones inside ``<= 32.0 L/min`` and ``<= 5`` valves using auto-learned per-zone flows, cutting off at ``75 mm`` target ``% VWC`` or ``+3.0%`` ``190 mm`` rise.
+   * - |cpu-l| |cpu-d| ``observe_zone_flow_signature``
+     - Learns each zone's real ``L/min`` and ``kPa`` from one pump-shed flow and pressure pair (solo runs plus ``Q ~ sqrt(P)`` batch steps) and separates clogged emitters from fouled pump filters.
    * - |bolt-l| |bolt-d| ``evaluate_hydraulic_safety``
      - Latches an emergency shutoff and fires ``jupiter_garden_fault`` on inverted-gradient buried pipe leaks (``190 mm >= 38%`` and ``>= 14%`` above ``75 mm`` while closed), uncommanded idle flow, pressure collapse, dry-run, or lateral burst over-flow.
    * - |home-l| |home-d| ``evaluate_foundation_stability``

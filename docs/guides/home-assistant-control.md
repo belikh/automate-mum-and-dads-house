@@ -55,6 +55,17 @@ Each registered zone links its ESPHome solenoid switch, its `802.11s` mesh peer 
 
 During an active batch, the coordinator polls every `10 s`. It closes a running zone as soon as `75 mm` reaches `target_vwc_pct` or `190 mm` rises by `+3.0%` from the zone's start-of-run baseline. When a zone closes, the knapsack planner immediately back-fills the freed `L/min` budget with the next queued thirsty zone so the pump stays near its high-efficiency operating point.
 
+## Single-sensor per-zone flow learning and clog diagnostics
+
+One Hall turbine flow meter (`J9` `GPIO14`) and one `0 to 600 kPa` pressure transducer (`J10` `GPIO1`) on the pump-shed root node calibrate every zone automatically. Once open valves settle past the `30 s` priming window, the coordinator learns each zone's real `L/min` and dynamic `kPa` during solo runs and single-zone batch steps (scaling earlier zones by `sqrt(P_now / P_prev)`). Learned baselines persist in Home Assistant `.storage` and feed straight back into the `32.0 L/min` knapsack packer.
+
+Comparing live trunk telemetry against those learned signatures separates four maintenance faults without extra field sensors:
+
+- **Downstream clogged emitters or kinked lateral:** Trunk flow drops to `<= 72%` of expected flow while trunk pressure stays normal or rises.
+- **Upstream dirty pump filter or strainer:** Trunk flow drops to `<= 72%` of expected flow and trunk pressure sags `>= 25 kPa` below learned dynamic head.
+- **Popped dripper or missing micro-spray head:** Trunk flow climbs `>= 125%` (at least `+2.0 L/min` above expected, below the `1.5x` burst shutoff).
+- **Weeping valve or pinhole trunk leak:** Static manifold pressure decays `>= 35 kPa` with all valves closed below the turbine's `1.5 L/min` spin threshold.
+
 > [!WARNING]
 > **Subsurface pipe-leak and hydraulic fault latching**
 >
@@ -78,7 +89,8 @@ data:
 | --- | --- |
 | `jupiter_garden.run_irrigation_cycle` | Clears any latched hydraulic fault and runs a demand-driven batch cycle. |
 | `jupiter_garden.stop_all` | Closes every zone solenoid and the master trunk valve immediately. |
-| `jupiter_garden.locate_pit` | Presses the `3 min` upward `~40 lm` `CapBeaconLens` strobe on `zone_id` or `all_faulted: true`. |
+| `jupiter_garden.locate_pit` | Presses the `3 min` upward `~40 lm` `CapBeaconLens` strobe on `zone_id` or `all_faulted: true` (leaks, clogs, and popped nozzles). |
+| `jupiter_garden.reset_learned_flows` | Clears persisted learned `L/min` and `kPa` baselines for `zone_id` (or all zones) after nozzle changes. |
 | `scheduled_dawn_moisture_cycle.yaml` | Triggers pre-dawn moisture batching when BOM rain forecasts stay below your threshold. |
 | `motion_guided_wled_pathway.yaml` | Enables the `5 V` WLED buck (`GPIO21`) on `24 GHz` mmWave presence after sunset and shuts it down `< 15 uA` after clear. |
 

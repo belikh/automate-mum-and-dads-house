@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
@@ -32,17 +33,28 @@ from .const import (
     DEFAULT_MAX_CONCURRENT_VALVES,
     DEFAULT_MAX_FLOW_LPM,
     DEFAULT_MIN_PRESSURE_KPA,
+    DEFAULT_PRIMING_GRACE_SEC,
     DEFAULT_SCAN_INTERVAL_SEC,
     DOMAIN,
     EVENT_GARDEN_FAULT,
+    STORAGE_KEY_PREFIX,
+    STORAGE_VERSION,
 )
 from .engine import (
     estimate_moisture_field_idw,
+    evaluate_emitter_diagnostics,
     evaluate_foundation_stability,
     evaluate_hydraulic_safety,
+    observe_zone_flow_signature,
     plan_hydraulic_batch,
 )
-from .models import GardenSnapshot, HydraulicBatchPlan, ZoneLiveState, ZoneSpec
+from .models import (
+    GardenSnapshot,
+    HydraulicBatchPlan,
+    ZoneLearnedFlow,
+    ZoneLiveState,
+    ZoneSpec,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +104,18 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
         self._idle_flow_polls: int = 0
         self._zone_opened_monotonic: dict[str, float] = {}
         self._zone_start_bot_vwc: dict[str, float | None] = {}
+        self._store: Store[dict[str, dict[str, Any]]] = Store(
+            hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}.{entry.entry_id}"
+        )
+        self._store_loaded: bool = False
+        self.learned_flows: dict[str, ZoneLearnedFlow] = {}
+        self._prev_open_ids: frozenset[str] = frozenset()
+        self._last_close_monotonic: float = -1000.0
+        self._prev_settled_ids: frozenset[str] | None = None
+        self._prev_settled_flow: float | None = None
+        self._prev_settled_pressure: float | None = None
+        self._last_learned_regime: tuple[frozenset[str], float] | None = None
+        self._closed_peak_pressure_kpa: float | None = None
 
     def _cfg(self) -> dict[str, Any]:
         """Return merged entry data and options."""
@@ -111,16 +135,17 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
             self.manual_cycle_requested = False
             await self.async_stop_all("Automatic demand irrigation disabled")
             return
-        await self.async_request_refresh()
+        await self.async_refresh()
 
     async def async_run_cycle(self) -> None:
         """Clear any latched fault and trigger a demand-driven hydraulic batch cycle."""
         self.latched_fault_reason = ""
         self.manual_cycle_requested = True
-        await self.async_request_refresh()
+        await self.async_refresh()
 
     async def async_stop_all(self, reason: str = "Manual stop requested") -> None:
-        """Immediately close all zone valves and the master trunk valve."""
+        """Immediately pause automatic scheduling and close all zone + master valves."""
+        self.auto_enabled = False
         self.manual_cycle_requested = False
         cfg = self._cfg()
         for spec in self.zone_specs():
@@ -133,14 +158,52 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
             await self._async_set_switch(master_id, turn_on=False)
 
         _LOGGER.info("Jupiter Garden stopped all valves: %s", reason)
-        await self.async_request_refresh()
+        await self.async_refresh()
+
+    async def _async_ensure_learned_loaded(self) -> None:
+        """Load persisted zone flow signatures once from Home Assistant storage."""
+        if self._store_loaded:
+            return
+        raw = await self._store.async_load()
+        if isinstance(raw, dict):
+            for zid, payload in raw.items():
+                if isinstance(payload, dict):
+                    self.learned_flows[str(zid)] = ZoneLearnedFlow.from_dict(payload)
+        self._store_loaded = True
+
+    async def _async_save_learned(self) -> None:
+        """Persist learned zone flow signatures to Home Assistant storage."""
+        await self._store.async_save(
+            {zid: rec.to_dict() for zid, rec in self.learned_flows.items()}
+        )
+
+    async def async_reset_learned_flows(self, zone_id: str = "") -> None:
+        """Clear learned flow/pressure baselines for one zone or all zones."""
+        await self._async_ensure_learned_loaded()
+        if zone_id:
+            self.learned_flows.pop(zone_id, None)
+        else:
+            self.learned_flows.clear()
+        self._prev_settled_ids = None
+        self._prev_settled_flow = None
+        self._prev_settled_pressure = None
+        self._last_learned_regime = None
+        await self._async_save_learned()
+        await self.async_refresh()
 
     async def async_locate_pit(self, zone_id: str = "", *, all_faulted: bool = False) -> list[str]:
         """Press the upward CapBeaconLens 3-minute strobe button on target pit(s)."""
         specs_by_id = {s.zone_id: s for s in self.zone_specs()}
         targets: list[ZoneSpec] = []
         if all_faulted and self.data is not None:
-            for fid in self.data.safety.fault_zone_ids:
+            suspect_ids = dict.fromkeys(
+                (
+                    *self.data.safety.fault_zone_ids,
+                    *self.data.diagnostics.suspect_clogged_zone_ids,
+                    *self.data.diagnostics.suspect_blowout_zone_ids,
+                )
+            )
+            for fid in suspect_ids:
                 if fid in specs_by_id:
                     targets.append(specs_by_id[fid])
         elif zone_id and zone_id in specs_by_id:
@@ -192,6 +255,7 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
                 active_sec = 0.0
                 start_bot = None
 
+            learned = self.learned_flows.get(spec.zone_id)
             live_list.append(
                 ZoneLiveState(
                     spec=spec,
@@ -207,15 +271,24 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
                     ),
                     active_seconds=active_sec,
                     start_bot_190mm_vwc=start_bot,
+                    learned_flow_lpm=learned.learned_flow_lpm if learned else None,
+                    learned_pressure_kpa=learned.learned_pressure_kpa if learned else None,
+                    learned_samples=learned.sample_count if learned else 0,
                 )
             )
         return live_list
 
     async def _async_update_data(self) -> GardenSnapshot:
-        """Evaluate hydraulic safety, foundation clay spread, IDW field, and valve batching."""
+        """Evaluate hydraulic safety, flow learning, clog diagnostics, foundation, and batching."""
+        await self._async_ensure_learned_loaded()
         cfg = self._cfg()
         now_mono = time.monotonic()
         live_zones = self._collect_live_zones(now_mono)
+
+        current_open_ids = frozenset(z.spec.zone_id for z in live_zones if z.valve_is_on)
+        if self._prev_open_ids - current_open_ids:
+            self._last_close_monotonic = now_mono
+        self._prev_open_ids = current_open_ids
 
         master_entity = str(cfg.get(CONF_MASTER_VALVE_ENTITY, ""))
         master_on = bool(_read_bool(self.hass, master_entity))
@@ -232,13 +305,34 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
             cfg.get(CONF_FOUNDATION_SPREAD_ALERT_VWC, DEFAULT_FOUNDATION_SPREAD_ALERT_VWC)
         )
 
-        any_zone_on = any(z.valve_is_on for z in live_zones)
+        any_zone_on = bool(current_open_ids)
         if not any_zone_on and not master_on and trunk_flow is not None and trunk_flow >= 1.5:
             self._idle_flow_polls += 1
         else:
             self._idle_flow_polls = 0
 
-        current_expected_flow = sum(z.spec.design_flow_lpm for z in live_zones if z.valve_is_on)
+        static_drop_kpa = 0.0
+        if (
+            not any_zone_on
+            and not master_on
+            and trunk_pressure is not None
+            and trunk_pressure > 20.0
+        ):
+            if self._closed_peak_pressure_kpa is None:
+                self._closed_peak_pressure_kpa = trunk_pressure
+            else:
+                static_drop_kpa = max(0.0, self._closed_peak_pressure_kpa - trunk_pressure)
+        else:
+            self._closed_peak_pressure_kpa = None
+
+        settled = (
+            any_zone_on
+            and min(z.active_seconds for z in live_zones if z.valve_is_on)
+            >= DEFAULT_PRIMING_GRACE_SEC
+            and (now_mono - self._last_close_monotonic) >= DEFAULT_PRIMING_GRACE_SEC
+        )
+
+        current_expected_flow = sum(z.effective_flow_lpm for z in live_zones if z.valve_is_on)
         safety = evaluate_hydraulic_safety(
             live_zones,
             master_valve_is_on=master_on,
@@ -248,6 +342,52 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
             min_operating_pressure_kpa=min_pressure,
             idle_flow_consecutive_polls=self._idle_flow_polls,
         )
+
+        diagnostics = evaluate_emitter_diagnostics(
+            live_zones,
+            master_valve_is_on=master_on,
+            trunk_flow_lpm=trunk_flow,
+            trunk_pressure_kpa=trunk_pressure,
+            settled=settled,
+            min_operating_pressure_kpa=min_pressure,
+            static_closed_pressure_drop_kpa=static_drop_kpa,
+        )
+
+        if settled and not safety.emergency_shutoff_required:
+            should_sample = (
+                self._last_learned_regime is None
+                or self._last_learned_regime[0] != current_open_ids
+                or (now_mono - self._last_learned_regime[1]) >= 300.0
+            )
+            if should_sample:
+                updated_zone = observe_zone_flow_signature(
+                    active_zone_ids=current_open_ids,
+                    design_flows_by_id={z.spec.zone_id: z.spec.design_flow_lpm for z in live_zones},
+                    learned_by_id=self.learned_flows,
+                    trunk_flow_lpm=trunk_flow,
+                    trunk_pressure_kpa=trunk_pressure,
+                    settled=True,
+                    prev_settled_zone_ids=self._prev_settled_ids,
+                    prev_settled_flow_lpm=self._prev_settled_flow,
+                    prev_settled_pressure_kpa=self._prev_settled_pressure,
+                )
+                self._last_learned_regime = (current_open_ids, now_mono)
+                self._prev_settled_ids = current_open_ids
+                self._prev_settled_flow = trunk_flow
+                self._prev_settled_pressure = trunk_pressure
+                if updated_zone is not None:
+                    await self._async_save_learned()
+                    rec = self.learned_flows[updated_zone]
+                    for z in live_zones:
+                        if z.spec.zone_id == updated_zone:
+                            z.learned_flow_lpm = rec.learned_flow_lpm
+                            z.learned_pressure_kpa = rec.learned_pressure_kpa
+                            z.learned_samples = rec.sample_count
+        elif not any_zone_on:
+            self._prev_settled_ids = None
+            self._prev_settled_flow = None
+            self._prev_settled_pressure = None
+            self._last_learned_regime = None
 
         if safety.emergency_shutoff_required:
             self.latched_fault_reason = safety.fault_reason
@@ -313,6 +453,10 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
                 "bot_190mm_vwc": z.bot_190mm_vwc,
                 "mesh_connected": z.mesh_connected,
                 "design_flow_lpm": z.spec.design_flow_lpm,
+                "learned_flow_lpm": z.learned_flow_lpm,
+                "effective_flow_lpm": z.effective_flow_lpm,
+                "learned_pressure_kpa": z.learned_pressure_kpa,
+                "learned_samples": z.learned_samples,
                 "is_foundation_perimeter": z.spec.is_foundation_perimeter,
             }
             for z in live_zones
@@ -326,6 +470,7 @@ class JupiterGardenCoordinator(DataUpdateCoordinator[GardenSnapshot]):
             trunk_pressure_kpa=trunk_pressure,
             batch=batch,
             safety=safety,
+            diagnostics=diagnostics,
             foundation=foundation,
             moisture_field=moisture_field,
             latched_fault_reason=self.latched_fault_reason,

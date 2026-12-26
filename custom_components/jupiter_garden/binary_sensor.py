@@ -69,6 +69,27 @@ BINARY_SENSORS: tuple[GardenBinarySensorDescription, ...] = (
             "oversaturated_zone_ids": list(s.foundation.oversaturated_zone_ids),
         },
     ),
+    GardenBinarySensorDescription(
+        key="emitter_or_filter_diagnostic_warning",
+        name="Emitter Clog or Filter Diagnostic Warning",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        is_on_fn=lambda s: (
+            s.diagnostics.clogged_emitter_warning
+            or s.diagnostics.upstream_filter_restriction
+            or s.diagnostics.nozzle_blowout_warning
+            or s.diagnostics.weeping_valve_warning
+        ),
+        attrs_fn=lambda s: {
+            "diagnostic_reason": s.diagnostics.diagnostic_reason,
+            "clogged_emitter_warning": s.diagnostics.clogged_emitter_warning,
+            "upstream_filter_restriction": s.diagnostics.upstream_filter_restriction,
+            "nozzle_blowout_warning": s.diagnostics.nozzle_blowout_warning,
+            "weeping_valve_warning": s.diagnostics.weeping_valve_warning,
+            "suspect_clogged_zone_ids": list(s.diagnostics.suspect_clogged_zone_ids),
+            "suspect_blowout_zone_ids": list(s.diagnostics.suspect_blowout_zone_ids),
+            "flow_efficiency_pct": s.diagnostics.flow_efficiency_pct,
+        },
+    ),
 )
 
 

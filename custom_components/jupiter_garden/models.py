@@ -53,6 +53,38 @@ class ZoneSpec:
 
 
 @dataclass
+class ZoneLearnedFlow:
+    """Auto-learned hydraulic signature for one zone from the single trunk sensor pair."""
+
+    learned_flow_lpm: float | None = None
+    learned_pressure_kpa: float | None = None
+    sample_count: int = 0
+    last_observed_flow_lpm: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise learned hydraulic signature to storage."""
+        return {
+            "learned_flow_lpm": self.learned_flow_lpm,
+            "learned_pressure_kpa": self.learned_pressure_kpa,
+            "sample_count": self.sample_count,
+            "last_observed_flow_lpm": self.last_observed_flow_lpm,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> ZoneLearnedFlow:
+        """Load learned hydraulic signature from storage."""
+        flow = raw.get("learned_flow_lpm")
+        press = raw.get("learned_pressure_kpa")
+        last_obs = raw.get("last_observed_flow_lpm")
+        return cls(
+            learned_flow_lpm=float(flow) if flow is not None else None,
+            learned_pressure_kpa=float(press) if press is not None else None,
+            sample_count=int(raw.get("sample_count", 0)),
+            last_observed_flow_lpm=float(last_obs) if last_obs is not None else None,
+        )
+
+
+@dataclass
 class ZoneLiveState:
     """Live telemetry read from ESPHome entities for one Toro pit / zone."""
 
@@ -65,6 +97,16 @@ class ZoneLiveState:
     subsurface_leak_alert: bool = False
     active_seconds: float = 0.0
     start_bot_190mm_vwc: float | None = None
+    learned_flow_lpm: float | None = None
+    learned_pressure_kpa: float | None = None
+    learned_samples: int = 0
+
+    @property
+    def effective_flow_lpm(self) -> float:
+        """Return auto-learned flow when calibrated, otherwise design flow."""
+        if self.learned_flow_lpm is not None and self.learned_samples > 0:
+            return self.learned_flow_lpm
+        return self.spec.design_flow_lpm
 
 
 @dataclass(frozen=True)
@@ -122,6 +164,20 @@ class MoistureFieldReport:
 
 
 @dataclass(frozen=True)
+class EmitterDiagnosticReport:
+    """Non-catastrophic clogged-emitter, dirty-filter, popped-nozzle, and weeping diagnostics."""
+
+    clogged_emitter_warning: bool
+    upstream_filter_restriction: bool
+    nozzle_blowout_warning: bool
+    weeping_valve_warning: bool
+    flow_efficiency_pct: float | None
+    suspect_clogged_zone_ids: tuple[str, ...] = ()
+    suspect_blowout_zone_ids: tuple[str, ...] = ()
+    diagnostic_reason: str = ""
+
+
+@dataclass(frozen=True)
 class GardenSnapshot:
     """Complete coordinator snapshot published to Home Assistant platforms."""
 
@@ -132,6 +188,7 @@ class GardenSnapshot:
     trunk_pressure_kpa: float | None
     batch: HydraulicBatchPlan
     safety: SafetyReport
+    diagnostics: EmitterDiagnosticReport
     foundation: FoundationReport
     moisture_field: MoistureFieldReport
     latched_fault_reason: str = ""

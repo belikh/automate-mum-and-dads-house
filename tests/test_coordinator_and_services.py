@@ -15,6 +15,7 @@ from custom_components.jupiter_garden.const import (
     DOMAIN,
     EVENT_GARDEN_FAULT,
     SERVICE_LOCATE_PIT,
+    SERVICE_RESET_LEARNED_FLOWS,
     SERVICE_RUN_CYCLE,
     SERVICE_STOP_ALL,
 )
@@ -164,6 +165,55 @@ async def test_closed_loop_actuation_leak_shutoff_and_locator_beacon(
     await hass.async_block_till_done()
     assert _state(hass, "switch.pump_shed_root_master_trunk_valve") == STATE_OFF
 
+    # Satisfy lawn_1 so only bed_1 opens solo -> test auto-learning, clog beacon, and reset service
+    hass.states.async_set("sensor.pit_lawn_1_soil_top_75mm_moisture", "31.0")
+    await hass.services.async_call(DOMAIN, SERVICE_RUN_CYCLE, {}, blocking=True)
+    await hass.async_block_till_done()
+    assert _state(hass, "switch.pit_garden_bed_1_zone_1_valve") == STATE_ON
+    assert _state(hass, "switch.pit_lawn_1_zone_1_valve") == STATE_OFF
+
+    # Fast-forward bed_1 open timer past 30 s priming window and report 7.4 L/min @ 305 kPa
+    coord._zone_opened_monotonic["bed_1"] -= 45.0
+    coord._last_close_monotonic -= 45.0
+    hass.states.async_set("sensor.pump_shed_root_trunk_flow_rate", "7.4")
+    hass.states.async_set("sensor.pump_shed_root_trunk_line_pressure", "305.0")
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+
+    assert coord.learned_flows["bed_1"].learned_flow_lpm == 7.4
+    assert coord.data.batch.expected_flow_lpm == 7.4
+
+    # Simulate clogged emitters on bed_1 (flow drops to 4.2 L/min while pressure climbs to 325 kPa)
+    hass.states.async_set("sensor.pump_shed_root_trunk_flow_rate", "4.2")
+    hass.states.async_set("sensor.pump_shed_root_trunk_line_pressure", "325.0")
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+
+    assert coord.data.diagnostics.clogged_emitter_warning is True
+    assert coord.data.diagnostics.suspect_clogged_zone_ids == ("bed_1",)
+
+    # Locate all faulted/suspect pits -> flashes bed_1 upward CapBeaconLens strobe
+    button_presses.clear()
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_LOCATE_PIT,
+        {ATTR_ALL_FAULTED: True},
+        blocking=True,
+    )
+    assert button_presses == ["button.pit_garden_bed_1_locate_pit_3_min_strobe"]
+
+    # Reset learned flow baseline via service -> reverts expected flow to 8.0 L/min design flow
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_RESET_LEARNED_FLOWS,
+        {ATTR_ZONE_ID: "bed_1"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert "bed_1" not in coord.learned_flows
+    assert coord.data.batch.expected_flow_lpm == 8.0
+
     # Unload cleanly removes domain services
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.services.has_service(DOMAIN, SERVICE_RUN_CYCLE)
+    assert not hass.services.has_service(DOMAIN, SERVICE_RESET_LEARNED_FLOWS)

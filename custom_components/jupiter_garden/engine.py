@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 from .const import (
+    DEFAULT_BLOWOUT_FLOW_RATIO,
+    DEFAULT_CLOG_FLOW_RATIO,
     DEFAULT_DEEP_PERCOLATION_DELTA_VWC,
+    DEFAULT_FLOW_EMA_ALPHA,
     DEFAULT_FOUNDATION_MAX_VWC,
     DEFAULT_FOUNDATION_MIN_VWC,
     DEFAULT_FOUNDATION_SPREAD_ALERT_VWC,
     DEFAULT_IDLE_FLOW_LEAK_LPM,
     DEFAULT_PRIMING_GRACE_SEC,
+    DEFAULT_STATIC_DECAY_ALERT_KPA,
 )
 from .models import (
+    EmitterDiagnosticReport,
     FoundationReport,
     HydraulicBatchPlan,
     MoistureFieldReport,
     SafetyReport,
+    ZoneLearnedFlow,
     ZoneLiveState,
 )
 
@@ -133,11 +140,12 @@ def plan_hydraulic_batch(
     flow_used = 0.0
 
     for z in continuing:
+        z_flow = z.effective_flow_lpm
         fits_count = len(selected) < max_concurrent_valves
-        fits_flow = (flow_used + z.spec.design_flow_lpm <= max_flow_lpm) or not selected
+        fits_flow = (flow_used + z_flow <= max_flow_lpm) or not selected
         if fits_count and fits_flow:
             selected.append(z)
-            flow_used += z.spec.design_flow_lpm
+            flow_used += z_flow
         else:
             cutoffs.append(z.spec.zone_id)
 
@@ -146,13 +154,14 @@ def plan_hydraulic_batch(
     queued_ids: list[str] = []
 
     for _prio, _deficit, z in candidates:
+        z_flow = z.effective_flow_lpm
         fits_count = len(selected) < max_concurrent_valves
-        fits_flow = (flow_used + z.spec.design_flow_lpm <= max_flow_lpm) or (
-            not selected and z.spec.design_flow_lpm <= max_flow_lpm * 1.25
+        fits_flow = (flow_used + z_flow <= max_flow_lpm) or (
+            not selected and z_flow <= max_flow_lpm * 1.25
         )
         if fits_count and fits_flow:
             selected.append(z)
-            flow_used += z.spec.design_flow_lpm
+            flow_used += z_flow
         else:
             queued_ids.append(z.spec.zone_id)
 
@@ -380,4 +389,196 @@ def estimate_moisture_field_idw(
         driest_xy_m=driest_xy,
         wettest_estimated_vwc=wettest_val,
         grid_top_vwc=tuple(rows_out),
+    )
+
+
+def observe_zone_flow_signature(
+    *,
+    active_zone_ids: frozenset[str],
+    design_flows_by_id: dict[str, float],
+    learned_by_id: dict[str, ZoneLearnedFlow],
+    trunk_flow_lpm: float | None,
+    trunk_pressure_kpa: float | None,
+    settled: bool,
+    prev_settled_zone_ids: frozenset[str] | None = None,
+    prev_settled_flow_lpm: float | None = None,
+    prev_settled_pressure_kpa: float | None = None,
+    ema_alpha: float = DEFAULT_FLOW_EMA_ALPHA,
+) -> str | None:
+    """Attribute single-trunk flow and pressure to an individual zone via solo or Q~sqrt(P) step."""
+    if not settled or not active_zone_ids or trunk_flow_lpm is None or trunk_flow_lpm < 0.8:
+        return None
+
+    target_id: str | None = None
+    observed_flow: float | None = None
+    observed_pressure: float | None = trunk_pressure_kpa
+
+    if len(active_zone_ids) == 1:
+        target_id = next(iter(active_zone_ids))
+        observed_flow = trunk_flow_lpm
+    elif (
+        prev_settled_zone_ids is not None
+        and prev_settled_flow_lpm is not None
+        and prev_settled_zone_ids
+    ):
+        added = active_zone_ids - prev_settled_zone_ids
+        removed = prev_settled_zone_ids - active_zone_ids
+        p_scale = 1.0
+        if (
+            trunk_pressure_kpa is not None
+            and prev_settled_pressure_kpa is not None
+            and trunk_pressure_kpa > 50.0
+            and prev_settled_pressure_kpa > 50.0
+        ):
+            p_scale = math.sqrt(trunk_pressure_kpa / prev_settled_pressure_kpa)
+
+        if len(added) == 1 and not removed:
+            target_id = next(iter(added))
+            observed_flow = trunk_flow_lpm - (prev_settled_flow_lpm * p_scale)
+        elif len(removed) == 1 and not added:
+            target_id = next(iter(removed))
+            inv_scale = 1.0 / p_scale if p_scale > 0.0 else 1.0
+            observed_flow = prev_settled_flow_lpm - (trunk_flow_lpm * inv_scale)
+            observed_pressure = prev_settled_pressure_kpa
+
+    if target_id is None or observed_flow is None or observed_flow <= 0.4:
+        return None
+
+    design = design_flows_by_id.get(target_id, 10.0)
+    existing = learned_by_id.get(target_id)
+
+    # Guard EMA baseline against severe clogs (< 0.72x) or blowouts (> 1.25x) so faults still alert.
+    ref = (
+        existing.learned_flow_lpm
+        if existing is not None and existing.learned_flow_lpm is not None
+        else design
+    )
+    lower_guard = design * (DEFAULT_CLOG_FLOW_RATIO + 0.03)
+    upper_guard = design * (DEFAULT_BLOWOUT_FLOW_RATIO - 0.02)
+    if not (lower_guard <= observed_flow <= upper_guard) and not (
+        ref * 0.78 <= observed_flow <= ref * 1.22
+    ):
+        if existing is not None:
+            existing.last_observed_flow_lpm = round(observed_flow, 2)
+        return None
+
+    rec = learned_by_id.setdefault(target_id, ZoneLearnedFlow())
+    rec.last_observed_flow_lpm = round(observed_flow, 2)
+
+    if rec.learned_flow_lpm is None or rec.sample_count == 0:
+        rec.learned_flow_lpm = round(observed_flow, 2)
+    else:
+        rec.learned_flow_lpm = round(
+            (1.0 - ema_alpha) * rec.learned_flow_lpm + ema_alpha * observed_flow,
+            2,
+        )
+
+    if observed_pressure is not None and observed_pressure > 50.0:
+        if rec.learned_pressure_kpa is None or rec.sample_count == 0:
+            rec.learned_pressure_kpa = round(observed_pressure, 1)
+        else:
+            rec.learned_pressure_kpa = round(
+                (1.0 - ema_alpha) * rec.learned_pressure_kpa + ema_alpha * observed_pressure,
+                1,
+            )
+
+    rec.sample_count += 1
+    return target_id
+
+
+def evaluate_emitter_diagnostics(
+    zones: Sequence[ZoneLiveState],
+    *,
+    master_valve_is_on: bool,
+    trunk_flow_lpm: float | None,
+    trunk_pressure_kpa: float | None,
+    settled: bool,
+    min_operating_pressure_kpa: float = 180.0,
+    static_closed_pressure_drop_kpa: float = 0.0,
+    clog_flow_ratio: float = DEFAULT_CLOG_FLOW_RATIO,
+    blowout_flow_ratio: float = DEFAULT_BLOWOUT_FLOW_RATIO,
+    static_decay_alert_kpa: float = DEFAULT_STATIC_DECAY_ALERT_KPA,
+) -> EmitterDiagnosticReport:
+    """Detect clogged drippers, dirty pump filters, popped spray heads, and weeping valves."""
+    active_zones = [z for z in zones if z.valve_is_on]
+    active_ids = tuple(z.spec.zone_id for z in active_zones)
+    expected_flow = sum(z.effective_flow_lpm for z in active_zones)
+
+    weeping = (
+        not active_zones
+        and not master_valve_is_on
+        and (trunk_flow_lpm is None or trunk_flow_lpm < DEFAULT_IDLE_FLOW_LEAK_LPM)
+        and static_closed_pressure_drop_kpa >= static_decay_alert_kpa
+    )
+
+    if not settled or not active_zones or trunk_flow_lpm is None or expected_flow <= 0.0:
+        reason = (
+            f"Closed-manifold static pressure decayed by {static_closed_pressure_drop_kpa:.0f} kPa "
+            "(check for weeping solenoid diaphragm or pinhole trunk leak)"
+            if weeping
+            else ""
+        )
+        return EmitterDiagnosticReport(
+            clogged_emitter_warning=False,
+            upstream_filter_restriction=False,
+            nozzle_blowout_warning=False,
+            weeping_valve_warning=weeping,
+            flow_efficiency_pct=None,
+            diagnostic_reason=reason,
+        )
+
+    ratio = trunk_flow_lpm / expected_flow
+    eff_pct = round(ratio * 100.0, 1)
+
+    learned_pressures = [
+        z.learned_pressure_kpa for z in active_zones if z.learned_pressure_kpa is not None
+    ]
+    ref_pressure = (
+        sum(learned_pressures) / len(learned_pressures)
+        if learned_pressures
+        else min_operating_pressure_kpa + 60.0
+    )
+
+    low_flow_anomaly = trunk_flow_lpm >= 0.8 and ratio <= clog_flow_ratio
+    upstream_filter = (
+        low_flow_anomaly
+        and trunk_pressure_kpa is not None
+        and trunk_pressure_kpa <= (ref_pressure - 25.0)
+    )
+    clogged_emitters = low_flow_anomaly and not upstream_filter
+
+    burst_limit = max(expected_flow * 1.5, expected_flow + 10.0)
+    nozzle_blowout = (
+        ratio >= blowout_flow_ratio
+        and (trunk_flow_lpm - expected_flow) >= 2.0
+        and trunk_flow_lpm <= burst_limit
+    )
+
+    reasons: list[str] = []
+    if upstream_filter and trunk_pressure_kpa is not None:
+        reasons.append(
+            f"Upstream pump filter/strainer restriction ({trunk_flow_lpm:.1f} vs "
+            f"{expected_flow:.1f} L/min expected and pressure sagged to "
+            f"{trunk_pressure_kpa:.0f} kPa)"
+        )
+    if clogged_emitters:
+        reasons.append(
+            f"Clogged emitters or kinked lateral on {', '.join(active_ids)} "
+            f"({trunk_flow_lpm:.1f} vs {expected_flow:.1f} L/min expected, {eff_pct:.0f}%)"
+        )
+    if nozzle_blowout:
+        reasons.append(
+            f"Popped dripper or missing spray nozzle on {', '.join(active_ids)} "
+            f"({trunk_flow_lpm:.1f} vs {expected_flow:.1f} L/min expected, {eff_pct:.0f}%)"
+        )
+
+    return EmitterDiagnosticReport(
+        clogged_emitter_warning=clogged_emitters,
+        upstream_filter_restriction=upstream_filter,
+        nozzle_blowout_warning=nozzle_blowout,
+        weeping_valve_warning=weeping,
+        flow_efficiency_pct=eff_pct,
+        suspect_clogged_zone_ids=active_ids if clogged_emitters else (),
+        suspect_blowout_zone_ids=active_ids if nozzle_blowout else (),
+        diagnostic_reason="; ".join(reasons),
     )

@@ -14,7 +14,9 @@ views:
           - entity: switch.cedar_vale_irrigation_garden_mesh_automatic_demand_irrigation
           - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_irrigation_cycle_active
           - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_hydraulic_or_leak_fault
+          - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_emitter_clog_or_filter_diagnostic_warning
           - entity: sensor.cedar_vale_irrigation_garden_mesh_active_batch_flow_budget
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_active_flow_vs_learned_target
           - entity: sensor.cedar_vale_irrigation_garden_mesh_active_zones_count
           - entity: sensor.cedar_vale_irrigation_garden_mesh_queued_thirsty_zones_count
           - entity: input_boolean.jupiter_garden_rain_inhibit
