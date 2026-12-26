@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  lint-and-test:
-    name: Lint, Type-check & Test
+  validate-esphome:
+    name: Validate ESPHome Site Configs
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -22,17 +22,11 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@0c5e2b8115b80b4c7c5ddf6ffdd634974642d182 # v5.4.1
 
-      - name: Install dependencies
-        run: uv sync --frozen
-
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format check
-        run: uv run ruff format --check .
-
-      - name: Mypy type check
-        run: uv run mypy
-
-      - name: Pytest
-        run: uv run pytest
+      - name: Validate Cedar Vale ESPHome configs against belikh/garden
+        working-directory: firmware
+        run: |
+          cp secrets.yaml.example secrets.yaml
+          uvx esphome config pump-shed-root.yaml
+          uvx esphome config pit-lawn-1.yaml
+          uvx esphome config pit-garden-bed-1.yaml
+          uvx esphome config pit-foundation-guard.yaml

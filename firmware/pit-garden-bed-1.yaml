@@ -1,5 +1,5 @@
 # Cedar Vale Lot 13 — Buried Toro 1012765 Pit Node: Garden Bed 1 & Tree 1 Bubblers
-# Hardware: JUP-GARDEN-NODE-S3 Rev B + ToroTraversableCap + Dual-Depth 75mm/190mm 316L Waveguides
+# Consumes reusable Jupiter Garden packages from https://github.com/belikh/garden
 
 substitutions:
   node_name: jup-garden-pit-bed-1
@@ -14,7 +14,7 @@ substitutions:
   zone_2_name: "Tree 1 Root Bubblers"
   default_max_runtime_min: "25"
   flow_pulses_per_litre: "450.0"
-  pressure_sensor_max_kpa: "500.0"
+  pressure_sensor_max_kpa: "600.0"
   tdt_dry_mhz: "102.0"
   tdt_wet_mhz: "62.0"
   default_target_vwc_pct: "32"
@@ -26,10 +26,14 @@ substitutions:
   e131_universe_ch3: "23"
 
 packages:
-  board: !include packages/board_jup_garden_node_s3.yaml
-  mesh: !include packages/mesh_80211s.yaml
-  valves: !include packages/valves_and_hydraulics.yaml
-  soil: !include packages/soil_dual_tdt.yaml
-  wled: !include packages/wled_and_locator.yaml
-  radar_cap: !include packages/mmwave_cap_radar.yaml
-  expansion: !include packages/expansion_gpio.yaml
+  garden:
+    url: https://github.com/belikh/garden.git
+    ref: main
+    files:
+      - firmware/packages/board_jup_garden_node_s3.yaml
+      - firmware/packages/mesh_80211s.yaml
+      - firmware/packages/valves_and_hydraulics.yaml
+      - firmware/packages/soil_dual_tdt.yaml
+      - firmware/packages/wled_and_locator.yaml
+      - firmware/packages/mmwave_cap_radar.yaml
+      - firmware/packages/expansion_gpio.yaml

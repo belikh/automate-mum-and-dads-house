@@ -1,6 +1,5 @@
 # Cedar Vale Lot 13 — Elevated Pump-Shed 802.11s HWMP Mesh Root & Master Manifold Node
-# Location: Irrigation Pump (x = 75.29 m, y = 28.85 m, ALDI Gardenline 1100W + 25 mm trunk manifold)
-# Hardware: JUP-GARDEN-NODE-S3 Rev B + post-mounted mmwave-radome-pod (HLK-LD2450)
+# Consumes reusable Jupiter Garden packages from https://github.com/belikh/garden
 
 substitutions:
   node_name: jup-garden-pump-root
@@ -27,10 +26,14 @@ substitutions:
   e131_universe_ch3: "3"
 
 packages:
-  board: !include packages/board_jup_garden_node_s3.yaml
-  mesh: !include packages/mesh_80211s.yaml
-  valves: !include packages/valves_and_hydraulics.yaml
-  soil: !include packages/soil_dual_tdt.yaml
-  wled: !include packages/wled_and_locator.yaml
-  radar_post: !include packages/mmwave_post_ld2450.yaml
-  expansion: !include packages/expansion_gpio.yaml
+  garden:
+    url: https://github.com/belikh/garden.git
+    ref: main
+    files:
+      - firmware/packages/board_jup_garden_node_s3.yaml
+      - firmware/packages/mesh_80211s.yaml
+      - firmware/packages/valves_and_hydraulics.yaml
+      - firmware/packages/soil_dual_tdt.yaml
+      - firmware/packages/wled_and_locator.yaml
+      - firmware/packages/mmwave_post_ld2450.yaml
+      - firmware/packages/expansion_gpio.yaml
