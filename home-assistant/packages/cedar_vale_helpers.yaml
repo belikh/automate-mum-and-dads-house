@@ -1,0 +1,27 @@
+# Persistent Home Assistant helpers and dashboard registration for Jupiter Garden.
+# Copy or symlink into Home Assistant packages/ (enabled via homeassistant: packages: !include_dir_named packages).
+# Note: dashboard url_path contains a hyphen ("garden-control") as required by Home Assistant.
+
+input_boolean:
+  jupiter_garden_rain_inhibit:
+    name: "Garden Rain Inhibit Override"
+    icon: mdi:weather-pouring
+
+input_number:
+  jupiter_garden_luba_wet_turf_hold_min:
+    name: "Luba 3 Post-Irrigation Turf Dry Hold"
+    min: 0
+    max: 360
+    step: 15
+    unit_of_measurement: "min"
+    mode: slider
+    icon: mdi:robot-mower
+
+lovelace:
+  dashboards:
+    garden-control:
+      mode: yaml
+      title: "Garden Control"
+      icon: mdi:sprinkler-variant
+      show_in_sidebar: true
+      filename: dashboards/garden-control.yaml

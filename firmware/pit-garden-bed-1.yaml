@@ -1,0 +1,35 @@
+# Cedar Vale Lot 13 — Buried Toro 1012765 Pit Node: Garden Bed 1 & Tree 1 Bubblers
+# Hardware: JUP-GARDEN-NODE-S3 Rev B + ToroTraversableCap + Dual-Depth 75mm/190mm 316L Waveguides
+
+substitutions:
+  node_name: jup-garden-pit-bed-1
+  friendly_name: "Cedar Vale Pit — Garden Bed 1"
+  node_comment: "Toro 1012765 screwless mesh pit node for Garden Bed 1 C-Frame risers and Tree 1 bubblers"
+  esphome_components_source: github://belikh/esphome-components
+  openmac_repo: https://github.com/belikh/esp32-open-mac.git
+  openmac_ref: main
+  mesh_channel: "6"
+  is_mesh_root: "false"
+  zone_1_name: "Garden Bed 1 Micro-Sprays"
+  zone_2_name: "Tree 1 Root Bubblers"
+  default_max_runtime_min: "25"
+  flow_pulses_per_litre: "450.0"
+  pressure_sensor_max_kpa: "500.0"
+  tdt_dry_mhz: "102.0"
+  tdt_wet_mhz: "62.0"
+  default_target_vwc_pct: "32"
+  wled_ch1_pixels: "60"
+  wled_ch2_pixels: "90"
+  wled_ch3_pixels: "36"
+  e131_universe_ch1: "21"
+  e131_universe_ch2: "22"
+  e131_universe_ch3: "23"
+
+packages:
+  board: !include packages/board_jup_garden_node_s3.yaml
+  mesh: !include packages/mesh_80211s.yaml
+  valves: !include packages/valves_and_hydraulics.yaml
+  soil: !include packages/soil_dual_tdt.yaml
+  wled: !include packages/wled_and_locator.yaml
+  radar_cap: !include packages/mmwave_cap_radar.yaml
+  expansion: !include packages/expansion_gpio.yaml

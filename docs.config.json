@@ -1,0 +1,8 @@
+{
+  "project": "automate-mum-and-dads-house",
+  "id": "automate-mum-and-dads-house",
+  "description": "Universal 48 VDC 802.11s mesh garden nodes, Toro pit diving-bell mounts, irrigation planning, ESPHome firmware, and Home Assistant automation.",
+  "icon": "sprout",
+  "version": "0.1.0",
+  "repo": "https://github.com/belikh/automate-mum-and-dads-house"
+}

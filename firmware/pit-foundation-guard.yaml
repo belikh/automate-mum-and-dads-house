@@ -1,0 +1,36 @@
+# Cedar Vale Lot 13 — AS 2870 House-Slab Perimeter Reactive-Clay & Subsurface Leak Guard Pit
+# Tracks 75 mm vs 190 mm moisture around house footings to prevent reactive-clay shrink/swell and
+# detect buried pipe leaks (190 mm wetting while 75 mm stays dry), plus pathway WLED + 24 GHz motion.
+
+substitutions:
+  node_name: jup-garden-pit-foundation-1
+  friendly_name: "Cedar Vale Pit — Slab Foundation Guard 1"
+  node_comment: "House-perimeter reactive-clay hydration monitor, leak detector, and pathway WLED node"
+  esphome_components_source: github://belikh/esphome-components
+  openmac_repo: https://github.com/belikh/esp32-open-mac.git
+  openmac_ref: main
+  mesh_channel: "6"
+  is_mesh_root: "false"
+  zone_1_name: "Perimeter Soaker Maintenance Valve"
+  zone_2_name: "Eave and Pathway 12V Spotlight"
+  default_max_runtime_min: "15"
+  flow_pulses_per_litre: "450.0"
+  pressure_sensor_max_kpa: "500.0"
+  tdt_dry_mhz: "102.0"
+  tdt_wet_mhz: "62.0"
+  default_target_vwc_pct: "24"
+  wled_ch1_pixels: "60"
+  wled_ch2_pixels: "150"
+  wled_ch3_pixels: "60"
+  e131_universe_ch1: "31"
+  e131_universe_ch2: "32"
+  e131_universe_ch3: "33"
+
+packages:
+  board: !include packages/board_jup_garden_node_s3.yaml
+  mesh: !include packages/mesh_80211s.yaml
+  valves: !include packages/valves_and_hydraulics.yaml
+  soil: !include packages/soil_dual_tdt.yaml
+  wled: !include packages/wled_and_locator.yaml
+  radar_cap: !include packages/mmwave_cap_radar.yaml
+  expansion: !include packages/expansion_gpio.yaml

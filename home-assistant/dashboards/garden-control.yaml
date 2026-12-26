@@ -1,0 +1,116 @@
+# Lovelace YAML Dashboard for Jupiter Garden (url_path: garden-control)
+# All entity references use explicit entity_id strings (zero device_id coupling).
+
+title: "Cedar Vale Garden & 802.11s Mesh"
+views:
+  - title: "Overview & Hydraulics"
+    path: overview
+    icon: mdi:water-pump
+    cards:
+      - type: entities
+        title: "Master Hydraulic Controller"
+        show_header_toggle: false
+        entities:
+          - entity: switch.cedar_vale_irrigation_garden_mesh_automatic_demand_irrigation
+          - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_irrigation_cycle_active
+          - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_hydraulic_or_leak_fault
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_active_batch_flow_budget
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_active_zones_count
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_queued_thirsty_zones_count
+          - entity: input_boolean.jupiter_garden_rain_inhibit
+      - type: entities
+        title: "Pump Shed Trunk Telemetry (802.11s HWMP Root)"
+        show_header_toggle: false
+        entities:
+          - entity: switch.jup_garden_pump_root_master_trunk_manifold_valve
+          - entity: sensor.jup_garden_pump_root_water_flow_rate
+          - entity: sensor.jup_garden_pump_root_water_volume_total
+          - entity: sensor.jup_garden_pump_root_line_water_pressure
+          - entity: sensor.jup_garden_pump_root_input_bus_voltage
+          - entity: binary_sensor.jup_garden_pump_root_802_11s_mesh_peer_link
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: "Run Demand Cycle"
+            icon: mdi:play-circle
+            tap_action:
+              action: perform-action
+              perform_action: jupiter_garden.run_irrigation_cycle
+          - type: button
+            name: "Emergency Stop All"
+            icon: mdi:octagon
+            tap_action:
+              action: perform-action
+              perform_action: jupiter_garden.stop_all
+
+  - title: "Zones & Wetting Fronts"
+    path: zones-and-soil
+    icon: mdi:sprout
+    cards:
+      - type: entities
+        title: "Pit — Lawn 1 & Garden Bed 2"
+        show_header_toggle: false
+        entities:
+          - entity: switch.jup_garden_pit_lawn_1_lawn_1_sprinklers
+          - entity: switch.jup_garden_pit_lawn_1_garden_bed_2_micro_sprays
+          - entity: sensor.jup_garden_pit_lawn_1_soil_moisture_top_75mm
+          - entity: sensor.jup_garden_pit_lawn_1_soil_moisture_bottom_190mm
+          - entity: sensor.jup_garden_pit_lawn_1_soil_vertical_moisture_gradient
+          - entity: binary_sensor.jup_garden_pit_lawn_1_wetting_front_cutoff_reached
+          - entity: binary_sensor.jup_garden_pit_lawn_1_802_11s_mesh_peer_link
+      - type: entities
+        title: "Pit — Garden Bed 1 & Tree 1 Bubblers"
+        show_header_toggle: false
+        entities:
+          - entity: switch.jup_garden_pit_bed_1_garden_bed_1_micro_sprays
+          - entity: switch.jup_garden_pit_bed_1_tree_1_root_bubblers
+          - entity: sensor.jup_garden_pit_bed_1_soil_moisture_top_75mm
+          - entity: sensor.jup_garden_pit_bed_1_soil_moisture_bottom_190mm
+          - entity: sensor.jup_garden_pit_bed_1_soil_vertical_moisture_gradient
+          - entity: binary_sensor.jup_garden_pit_bed_1_wetting_front_cutoff_reached
+          - entity: binary_sensor.jup_garden_pit_bed_1_802_11s_mesh_peer_link
+
+  - title: "Foundation & Moisture Map"
+    path: foundation-and-map
+    icon: mdi:home-analytics
+    cards:
+      - type: entities
+        title: "AS 2870 Reactive-Clay Slab-Perimeter Guard"
+        show_header_toggle: false
+        entities:
+          - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_foundation_clay_differential_risk
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_foundation_190mm_differential_spread
+          - entity: binary_sensor.cedar_vale_irrigation_garden_mesh_subsurface_pipe_leak_detected
+          - entity: sensor.jup_garden_pit_foundation_1_soil_moisture_top_75mm
+          - entity: sensor.jup_garden_pit_foundation_1_soil_moisture_bottom_190mm
+          - entity: binary_sensor.jup_garden_pit_foundation_1_subsurface_pipe_leak_alert
+      - type: entities
+        title: "Property 2D IDW Soil Moisture Field"
+        show_header_toggle: false
+        entities:
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_property_mean_top_75mm_moisture
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_property_mean_deep_190mm_moisture
+          - entity: sensor.cedar_vale_irrigation_garden_mesh_property_driest_estimated_gap_moisture
+
+  - title: "WLED & Pit Locator"
+    path: lighting-and-locator
+    icon: mdi:lighthouse-on
+    cards:
+      - type: entities
+        title: "Upward Top-Cap Pit-Locator Beacons (~40 lm 3-Min Strobe)"
+        show_header_toggle: false
+        entities:
+          - entity: button.jup_garden_pump_root_locate_pit_3_min_strobe
+          - entity: button.jup_garden_pit_lawn_1_locate_pit_3_min_strobe
+          - entity: button.jup_garden_pit_bed_1_locate_pit_3_min_strobe
+          - entity: button.jup_garden_pit_foundation_1_locate_pit_3_min_strobe
+      - type: entities
+        title: "24 GHz Outdoor mmWave Radar & Zero-Idle WLED Strips"
+        show_header_toggle: false
+        entities:
+          - entity: binary_sensor.jup_garden_pit_lawn_1_outdoor_radar_presence
+          - entity: number.jup_garden_pit_lawn_1_radar_gate_0_0_0_75m_mower_blank_move_threshold
+          - entity: light.jup_garden_pit_lawn_1_garden_wled_ch1_12v
+          - entity: light.jup_garden_pit_lawn_1_garden_wled_ch2_5v
+          - entity: light.jup_garden_pit_bed_1_garden_wled_ch1_12v
+          - entity: light.jup_garden_pit_foundation_1_garden_wled_ch2_5v

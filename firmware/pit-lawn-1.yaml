@@ -1,0 +1,38 @@
+# Cedar Vale Lot 13 — Buried Toro 1012765 Pit Node: Lawn 1 & Garden Bed 2
+# Hardware: JUP-GARDEN-NODE-S3 Rev B in screwless DivingBellHood + Luba-3-traversable ToroTraversableCap
+#   - JUP-IRR-ANT-24 2.4 GHz TM01 patch + dual upward 5050 pit-locator strobes under flush CapBeaconLens
+#   - Angled HLK-LD2410B/C 24 GHz mmWave radar behind 1.6 mm sloped ASA radome (Gate 0 mower-blanked)
+#   - Dual-depth Grade 316L soil waveguides at 75 mm (root crown) and 190 mm (deep drainage & leak guard)
+
+substitutions:
+  node_name: jup-garden-pit-lawn-1
+  friendly_name: "Cedar Vale Pit — Lawn 1"
+  node_comment: "Toro 1012765 screwless mesh pit node for Lawn 1 sprays and Garden Bed 2 micro-sprays"
+  esphome_components_source: github://belikh/esphome-components
+  openmac_repo: https://github.com/belikh/esp32-open-mac.git
+  openmac_ref: main
+  mesh_channel: "6"
+  is_mesh_root: "false"
+  zone_1_name: "Lawn 1 Sprinklers"
+  zone_2_name: "Garden Bed 2 Micro-Sprays"
+  default_max_runtime_min: "35"
+  flow_pulses_per_litre: "450.0"
+  pressure_sensor_max_kpa: "500.0"
+  tdt_dry_mhz: "102.0"
+  tdt_wet_mhz: "62.0"
+  default_target_vwc_pct: "28"
+  wled_ch1_pixels: "48"
+  wled_ch2_pixels: "120"
+  wled_ch3_pixels: "48"
+  e131_universe_ch1: "11"
+  e131_universe_ch2: "12"
+  e131_universe_ch3: "13"
+
+packages:
+  board: !include packages/board_jup_garden_node_s3.yaml
+  mesh: !include packages/mesh_80211s.yaml
+  valves: !include packages/valves_and_hydraulics.yaml
+  soil: !include packages/soil_dual_tdt.yaml
+  wled: !include packages/wled_and_locator.yaml
+  radar_cap: !include packages/mmwave_cap_radar.yaml
+  expansion: !include packages/expansion_gpio.yaml
