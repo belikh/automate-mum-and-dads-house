@@ -11,7 +11,7 @@ substitutions:
   mesh_channel: "6"
   is_mesh_root: "false"
   zone_1_name: "Perimeter Soaker Maintenance Valve"
-  zone_2_name: "Eave and Pathway 12V Spotlight"
+  zone_2_name: "Garden Pathway 12V Spotlight"
   default_max_runtime_min: "15"
   flow_pulses_per_litre: "450.0"
   pressure_sensor_max_kpa: "600.0"

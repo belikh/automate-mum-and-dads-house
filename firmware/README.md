@@ -4,7 +4,7 @@ Site node definitions for the 4,017 m² Cedar Vale deployment. Reusable board, 8
 
 ## Nodes
 
-- `pump-shed-root.yaml` — Elevated pump-shed `802.11s` HWMP `RANN` mesh root (`is_mesh_root: "true"`), master trunk solenoid, `1"` Hall flow turbine (`J9` `GPIO14`), `0 to 600 kPa` pressure transducer (`J10` `GPIO1`), and post `LD2450`.
+- `pump-shed-root.yaml` — In-ground pump-shed `802.11s` HWMP `RANN` mesh root (`is_mesh_root: "true"`), master trunk solenoid, `1"` Hall flow turbine (`J9` `GPIO14`), `0 to 600 kPa` pressure transducer (`J10` `GPIO1`), and in-cap `38°` upward-angled `LD2450`.
 - `pit-lawn-1.yaml` — Buried Toro `1012765` pit for `Lawn 1` sprinklers and `Garden Bed 2` micro-sprays.
 - `pit-garden-bed-1.yaml` — Buried Toro `1012765` pit for `Garden Bed 1` risers and `Tree 1` root bubblers.
 - `pit-foundation-guard.yaml` — House-slab perimeter AS 2870 reactive-clay hydration and subsurface pipe-leak guard pit.

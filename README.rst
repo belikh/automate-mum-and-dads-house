@@ -61,13 +61,13 @@ Each file in ``firmware/`` imports the composable ``802.11s`` mesh packages dire
    * - Node file
      - Site role
    * - |wifi-l| |wifi-d| ``pump-shed-root.yaml``
-     - Elevated pump-shed ``802.11s`` HWMP ``RANN`` root, master manifold solenoid, ``1"`` brass Hall flow turbine (``GPIO14``), ``0 to 600 kPa`` trunk pressure transducer (``GPIO1``), and post ``LD2450`` radar.
+     - In-ground pump-shed ``802.11s`` HWMP ``RANN`` root, master manifold solenoid, ``1"`` brass Hall flow turbine (``GPIO14``), ``0 to 600 kPa`` trunk pressure transducer (``GPIO1``), and in-cap ``38°`` upward ``LD2450`` radar.
    * - |drop-l| |drop-d| ``pit-lawn-1.yaml``
      - Buried Toro ``1012765`` pit driving Lawn 1 sprays and Garden Bed 2 micro-sprays, dual-depth ``75 mm`` / ``190 mm`` 316L waveguides, upward ``CapBeaconLens`` strobe, and cap ``24 GHz`` radar.
    * - |spr-l| |spr-d| ``pit-garden-bed-1.yaml``
      - Buried Toro ``1012765`` pit driving Garden Bed 1 risers, Tree 1 root bubblers, dual-depth 316L waveguides, and garden WLED runs.
    * - |home-l| |home-d| ``pit-foundation-guard.yaml``
-     - House-slab perimeter AS 2870 reactive-clay hydration monitor, inverted-gradient buried pipe-leak guard, and eave/pathway WLED controller.
+     - House-slab perimeter AS 2870 reactive-clay hydration monitor, inverted-gradient buried pipe-leak guard, and garden pathway WLED controller.
 
 |
 

@@ -1,4 +1,4 @@
-# Cedar Vale Lot 13 — Elevated Pump-Shed 802.11s HWMP Mesh Root & Master Manifold Node
+# Cedar Vale Lot 13 — In-Ground Pump-Shed 802.11s HWMP Mesh Root & Master Manifold Pit Node
 # Consumes reusable Jupiter Garden packages from https://github.com/belikh/garden
 
 substitutions:
@@ -35,5 +35,5 @@ packages:
       - firmware/packages/valves_and_hydraulics.yaml
       - firmware/packages/soil_dual_tdt.yaml
       - firmware/packages/wled_and_locator.yaml
-      - firmware/packages/mmwave_post_ld2450.yaml
+      - firmware/packages/mmwave_cap_ld2450.yaml
       - firmware/packages/expansion_gpio.yaml
