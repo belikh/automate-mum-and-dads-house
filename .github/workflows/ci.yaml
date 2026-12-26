@@ -30,3 +30,4 @@ jobs:
           uvx esphome config pit-lawn-1.yaml
           uvx esphome config pit-garden-bed-1.yaml
           uvx esphome config pit-foundation-guard.yaml
+          uvx esphome config mini-16-verandah-1.yaml

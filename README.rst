@@ -68,6 +68,8 @@ Each file in ``firmware/`` imports the composable ``802.11s`` mesh packages dire
      - Buried Toro ``1012765`` pit driving Garden Bed 1 risers, Tree 1 root bubblers, dual-depth 316L waveguides, and garden WLED runs.
    * - |home-l| |home-d| ``pit-foundation-guard.yaml``
      - House-slab perimeter AS 2870 reactive-clay hydration monitor, inverted-gradient buried pipe-leak guard, and garden pathway WLED controller.
+   * - |spr-l| |spr-d| ``mini-16-verandah-1.yaml``
+     - First 16-pot ``jup-garden-mini-16`` silicone pinch-cam submodule (``16x`` ``4 mm`` micro-drip lines, ``16x`` passive ``316L`` hairpin pot stakes, ``YF-S401`` ``mL`` meter) fed by an upstream Toro pit feeder valve.
 
 |
 
@@ -91,6 +93,7 @@ Validate all four site node definitions against ``belikh/garden`` and ``belikh/e
    uvx esphome config pit-lawn-1.yaml
    uvx esphome config pit-garden-bed-1.yaml
    uvx esphome config pit-foundation-guard.yaml
+   uvx esphome config mini-16-verandah-1.yaml
 
 |
 

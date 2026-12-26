@@ -1,0 +1,24 @@
+# Cedar Vale Lot 13 — Verandah Planters & Pots Mini-16 Submodule 1 (16x 4mm Drip Lines + 16x 316L Hairpin Stakes)
+# Fed hydraulically by Toro Pit Garden Bed 1 Zone 2 feeder lateral; meshes over esp32-open-mac 802.11s
+
+substitutions:
+  node_name: jup-garden-mini16-verandah-1
+  friendly_name: "Cedar Vale Mini-16 — Verandah Planters 1"
+  node_comment: "16-pot 4mm pinch-cam rotary selector with 16x 316L hairpin probes and YF-S401 mL dose meter"
+  esphome_components_source: github://belikh/esphome-components
+  openmac_repo: https://github.com/belikh/esp32-open-mac.git
+  openmac_ref: main
+  mesh_channel: "6"
+  is_mesh_root: "false"
+  default_dose_ml: "250"
+  pot_dry_mhz: "4.16"
+  pot_wet_mhz: "1.80"
+
+packages:
+  garden:
+    url: https://github.com/belikh/garden.git
+    ref: main
+    files:
+      - firmware/packages/board_jup_garden_mini_16.yaml
+      - firmware/packages/mesh_80211s.yaml
+      - firmware/packages/mini_16_planter.yaml
